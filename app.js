@@ -674,13 +674,25 @@ function addMarqueeRow(row = {}) {
   const node = document.createElement("article");
   node.className = "marquee-row";
   node.innerHTML = `
-    <label><span>狀態</span><select data-key="active"><option value="TRUE" ${row.active !== false ? "selected" : ""}>啟用</option><option value="FALSE" ${row.active === false ? "selected" : ""}>停用</option></select></label>
-    <label><span>文案</span><div class="clearable-field"><input data-key="text" value="${escapeAttr(row.text || "")}"><button class="mini-action clear-action" type="button" data-clear-marquee="text"><i data-lucide="x"></i></button></div></label>
-    <label><span>連結</span><div class="clearable-field"><input data-key="url" type="url" value="${escapeAttr(row.url || "")}"><button class="mini-action clear-action" type="button" data-clear-marquee="url"><i data-lucide="x"></i></button></div></label>
-    <label><span>到期日</span><div class="clearable-field"><input data-key="expiresAt" type="date" value="${escapeAttr(formatDateInput(row.expiresAt))}"><button class="mini-action clear-action" type="button" data-clear-marquee="expiresAt"><i data-lucide="x"></i></button></div></label>
+    <label class="field-active"><span>狀態</span><select data-key="active"><option value="TRUE" ${row.active !== false ? "selected" : ""}>啟用</option><option value="FALSE" ${row.active === false ? "selected" : ""}>停用</option></select></label>
+    <label class="field-text"><span>文案</span><div class="clearable-field"><input data-key="text" value="${escapeAttr(row.text || "")}"><button class="mini-action clear-action" type="button" data-clear-marquee="text"><i data-lucide="x"></i></button></div></label>
+    <label class="field-expiry"><span>到期日（顯示到當天 23:59）</span><div class="clearable-field"><input data-key="expiresAt" type="date" value="${escapeAttr(formatDateInput(row.expiresAt))}"><button class="mini-action clear-action" type="button" data-clear-marquee="expiresAt"><i data-lucide="x"></i></button></div><small class="field-hint expiry-hint" data-expiry-hint></small></label>
+    <label class="field-url"><span>連結</span><div class="clearable-field"><input data-key="url" type="url" value="${escapeAttr(row.url || "")}"><button class="mini-action clear-action" type="button" data-clear-marquee="url"><i data-lucide="x"></i></button></div></label>
     <div class="marquee-row-actions"><button class="secondary-action danger-action" type="button" data-delete-marquee><i data-lucide="trash-2"></i> 刪除這則跑馬燈</button></div>`;
+  const expiryInput = node.querySelector('[data-key="expiresAt"]');
+  const updateExpiryHint = () => {
+    const info = describeMarqueeExpiry(expiryInput.value);
+    const hint = node.querySelector("[data-expiry-hint]");
+    hint.textContent = info.text;
+    hint.dataset.tone = info.tone;
+    node.classList.toggle("is-expired", info.tone === "expired");
+  };
+  expiryInput.addEventListener("input", updateExpiryHint);
+  expiryInput.addEventListener("change", updateExpiryHint);
+  updateExpiryHint();
   node.querySelectorAll("[data-clear-marquee]").forEach((button) => button.addEventListener("click", () => {
     node.querySelector(`[data-key="${button.dataset.clearMarquee}"]`).value = "";
+    updateExpiryHint();
     toast("跑馬燈欄位已清空，記得儲存。", "info");
   }));
   node.querySelector("[data-delete-marquee]").addEventListener("click", () => {
@@ -691,14 +703,34 @@ function addMarqueeRow(row = {}) {
   refreshIcons();
 }
 
+function describeMarqueeExpiry(value) {
+  if (!value) return { tone: "none", text: "未設定：會一直顯示，不會自動下架" };
+  const [year, month, day] = String(value).split("-").map(Number);
+  if (!year || !month || !day) return { tone: "none", text: "" };
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  const days = Math.round((new Date(year, month - 1, day) - today) / 86400000);
+  const label = `${year}/${month}/${day}`;
+  if (days < 0) return { tone: "expired", text: `⚠ 已過期（${label} 已結束），前台不會顯示這則` };
+  if (days === 0) return { tone: "soon", text: `今天到期：顯示到 ${label} 23:59` };
+  return { tone: days <= 3 ? "soon" : "ok", text: `還剩 ${days} 天：顯示到 ${label} 23:59` };
+}
+
 async function saveMarquee() {
-  setButtonState(els.saveMarqueeButton, "saving", "儲存中...");
-  state.marquee = [...els.marqueeList.querySelectorAll(".marquee-row")].map((row) => ({
+  const rows = [...els.marqueeList.querySelectorAll(".marquee-row")].map((row) => ({
     active: row.querySelector('[data-key="active"]').value === "TRUE",
     text: row.querySelector('[data-key="text"]').value.trim(),
     url: row.querySelector('[data-key="url"]').value.trim(),
     expiresAt: row.querySelector('[data-key="expiresAt"]').value,
   })).filter((row) => row.text);
+  const expired = rows.filter((row) => row.active && describeMarqueeExpiry(row.expiresAt).tone === "expired");
+  if (expired.length) {
+    const list = expired.map((row) => `・${row.text.slice(0, 24)}${row.text.length > 24 ? "…" : ""}（到期日 ${row.expiresAt}）`).join("\n");
+    const ok = window.confirm(`以下跑馬燈的到期日已經過了，儲存後前台不會顯示：\n\n${list}\n\n要更新到期日請按「取消」回去修改；確定照這樣儲存請按「確定」。`);
+    if (!ok) return;
+  }
+  state.marquee = rows;
+  setButtonState(els.saveMarqueeButton, "saving", "儲存中...");
   try {
     await apiRequest("admin_save_marquee", { marquee: state.marquee });
     setButtonState(els.saveMarqueeButton, "success", "已儲存");

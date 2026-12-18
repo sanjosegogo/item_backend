@@ -934,6 +934,29 @@ button {
   gap: 8px;
 }
 
+.marquee-row.is-expired {
+  border-color: #f3b4b4;
+  background: #fff7f7;
+}
+
+.marquee-row.is-expired .field-expiry input {
+  border-color: var(--danger);
+  color: var(--danger);
+}
+
+.expiry-hint[data-tone="ok"] {
+  color: var(--mint);
+}
+
+.expiry-hint[data-tone="soon"] {
+  color: var(--amber);
+}
+
+.expiry-hint[data-tone="expired"] {
+  color: var(--danger);
+  font-weight: 900;
+}
+
 .danger-action {
   background: #fff1f2;
   color: var(--danger);
@@ -1070,12 +1093,21 @@ svg {
   }
 
   .marquee-row {
-    grid-template-columns: 120px minmax(0, 1.4fr) minmax(0, 1.1fr) minmax(0, 1fr);
-    align-items: end;
+    grid-template-columns: 120px minmax(0, 1fr) minmax(230px, 250px);
+    grid-template-areas:
+      "active text expiry"
+      "url url url"
+      "actions actions actions";
+    align-items: start;
   }
 
+  .marquee-row .field-active { grid-area: active; }
+  .marquee-row .field-text { grid-area: text; }
+  .marquee-row .field-expiry { grid-area: expiry; }
+  .marquee-row .field-url { grid-area: url; }
+
   .marquee-row-actions {
-    grid-column: 1 / -1;
+    grid-area: actions;
   }
 
   .permission-user-row {
